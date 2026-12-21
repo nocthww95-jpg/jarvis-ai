@@ -1,0 +1,48 @@
+<!doctype html><html lang="tr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>JARVIS AI</title>
+<style>
+:root{color-scheme:dark;--bg:#000;--p:#1b1d1b;--l:#3a3f36;--o:#9aab4f;--t:#e6e8e1}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--t);font:15px system-ui,sans-serif;padding:8px}
+.g{display:grid;gap:8px;grid-template-columns:1fr 1fr}@media(max-width:700px){.g{grid-template-columns:1fr}}
+section,details{background:var(--p);border:1px solid var(--l);border-radius:10px;padding:10px;margin-bottom:8px}
+h2{margin:0;color:var(--o);font-size:20px}small{opacity:.7}
+.log{height:45vh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0}
+.log p{margin:6px 0;padding:8px;border-radius:8px;background:#000}.log p.u{border-left:3px solid var(--o)}
+input,textarea,select,button{font:inherit;color:var(--t);background:#000;border:1px solid var(--l);border-radius:8px;padding:8px}
+textarea,.w{width:100%}button{border-color:var(--o)}button:active{background:var(--o);color:#000}
+.r{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:6px}label{display:block;margin-top:6px}
+.busy h2{animation:n 1s infinite alternate}@keyframes n{to{text-shadow:0 0 12px var(--o)}}
+</style>
+<div class="g" id="panels"></div>
+<section><h2>Birlikte çalışma</h2><textarea id="topic" placeholder="Tartışılacak konu"></textarea>
+<div class="r">Tur <select id="n"><option>1<option selected>2<option>3</select><label style="margin:0"><input type="checkbox" id="cs"> Araştır</label><button id="go">Başlat</button><button id="stop">Durdur</button></div><div class="log" id="clog"></div></section>
+<details><summary>Ayarlar</summary><div class="g" id="sets"></div><label>İki yapay zekânın da bileceği ortak bilgiler<textarea id="shared"></textarea></label><div class="r"><button id="save">Ayarları kaydet</button><span id="ok"></span></div></details>
+<label>Sesli komut dili <select id="lang"><option>tr-TR<option>en-US<option>ru-RU<option>ar-SA<option>de-DE<option>fr-FR<option>es-ES<option>zh-CN</select></label>
+<label>Ses seviyesi <input type="range" id="vol" min="0" max="1" step=".1" value="1"></label>
+<script>
+const $=s=>document.querySelector(s),AI=["openai","gemini"];let S,stop=false;
+const api=async(u,b)=>{const r=await fetch(u,b&&{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(b)});const d=await r.json();if(!r.ok)throw Error(d.error||r.status);return d};
+function add(el,t,u){const p=document.createElement("p");p.textContent=t;if(u)p.className="u";el.append(p);el.scrollTop=1e9}
+function say(a,t){const c=S[a],u=new SpeechSynthesisUtterance(t);u.lang=/[\u0600-\u06FF]/.test(t)?"ar":/[\u4e00-\u9fff]/.test(t)?"zh-CN":/[\u0400-\u04FF]/.test(t)?"ru":$("#lang").value;
+const v=speechSynthesis.getVoices().find(v=>v.name===c.voice);if(v){u.voice=v;u.lang=v.lang}u.pitch=+c.pitch;u.rate=+c.rate;u.volume=+$("#vol").value;speechSynthesis.speak(u);return u}
+function listen(cb){const R=window.SpeechRecognition||window.webkitSpeechRecognition;if(!R)return alert("Bu tarayıcı ses tanımıyor. Chrome kullan.");const r=new R;r.lang=$("#lang").value;r.onresult=e=>cb(e.results[0][0].transcript);r.start();return r}
+AI.forEach(a=>{const s=document.createElement("section");s.id=a;s.innerHTML=`<h2></h2><small>${a=="openai"?"OpenAI":"Google Gemini"} · <span class="st">test edilmedi</span></small><div class="log"></div><textarea placeholder="Mesaj yaz"></textarea><div class="r"><button class="send">Gönder</button><button class="mic">Konuş</button><label style="margin:0"><input type="checkbox" class="web"> Araştır</label><label style="margin:0"><input type="checkbox" class="tts" checked> Sesli</label><button class="test">Test</button><button class="clr">Geçmişi sil</button></div>`;$("#panels").append(s);
+const q=c=>s.querySelector(c),log=q(".log"),box=q("textarea");
+async function send(){const t=box.value.trim();if(!t)return;box.value="";add(log,t,1);s.classList.add("busy");try{const d=await api("/api/chat",{ai:a,text:t,search:q(".web").checked});add(log,d.full);q(".st").textContent="bağlı";if(q(".tts").checked)say(a,d.text)}catch(e){add(log,"Hata: "+e.message)}s.classList.remove("busy")}
+q(".send").onclick=send;q(".mic").onclick=()=>listen(t=>{box.value=t;send()});s.send=t=>{box.value=t;send()};
+q(".test").onclick=async()=>{q(".st").textContent="deneniyor";try{await api("/api/test",{ai:a});q(".st").textContent="bağlı"}catch(e){q(".st").textContent="hata";add(log,e.message)}};
+q(".clr").onclick=async()=>{if(confirm("Bu sohbet geçmişi silinsin mi?")){await api("/api/clear",{ai:a});log.textContent=""}}});
+const F={name:"İsim",character:"Karakter",style:"Konuşma tarzı",formality:"Resmiyet",humor:"Mizah",length:"Cevap uzunluğu",notes:"Notlar ve tercihler",pitch:"Ses kalınlığı (0.1–2)",rate:"Konuşma hızı (0.5–2)",voice:"Ses"};
+function names(){AI.forEach(a=>$("#"+a+" h2").textContent=S[a].name)}
+function forms(){$("#sets").textContent="";AI.forEach(a=>{const d=document.createElement("div");$("#sets").append(d);for(const k in F){const l=document.createElement("label");l.textContent=F[k];const i=document.createElement(k=="voice"?"select":"input");i.className="w";i.dataset.a=a;i.dataset.k=k;if(k=="voice"){i.add(new Option("Varsayılan",""));speechSynthesis.getVoices().forEach(v=>i.add(new Option(v.name+" "+v.lang,v.name)))}i.value=S[a][k];l.append(i);d.append(l)}});$("#shared").value=S.shared}
+$("#save").onclick=async()=>{document.querySelectorAll("[data-k]").forEach(i=>S[i.dataset.a][i.dataset.k]=i.value);S.shared=$("#shared").value;await api("/api/settings",S);names();$("#ok").textContent="Kaydedildi"};
+$("#stop").onclick=()=>{stop=true;speechSynthesis.cancel()};
+$("#go").onclick=async()=>{const topic=$("#topic").value.trim(),c=$("#clog");if(!topic)return;stop=false;$("#go").disabled=true;c.textContent="";let log="";
+const turn=async(a,final)=>{const d=await api("/api/collab",{ai:a,topic,log,final,search:$("#cs").checked});if(stop)return;const t=(final?"Ortak rapor":S[a].name)+": "+d.text+(d.sources.length?"\n"+d.sources.join("\n"):"");log+=t+"\n\n";add(c,t)};
+let live=[...AI];const safe=async(a,f)=>{try{await turn(a,f)}catch(e){add(c,S[a].name+" çalışmadı: "+e.message);live=live.filter(x=>x!=a)}};
+for(let i=0;i<+$("#n").value&&!stop;i++)for(const a of AI)if(!stop&&live.includes(a))await safe(a);
+if(!stop&&live[0])await safe(live[0],true);$("#go").disabled=false};
+const w=document.createElement("button");w.textContent="Uyandırma kelimesini aç";document.body.append(w);let on=false,woke=false;
+w.onclick=()=>{on=!on;w.textContent=on?"Uyandırma açık (kapat)":"Uyandırma kelimesini aç";if(on)loop()};
+function loop(){if(!on)return;if(speechSynthesis.speaking)return setTimeout(loop,500);const r=listen(t=>{const n=S.openai.name.toLocaleLowerCase("tr");if(woke){woke=false;$("#openai").send(t)}else if(t.toLocaleLowerCase("tr").includes(n)){woke=true;say("openai","Efendim?")}});if(r){r.onerror=e=>{if(e.error=="not-allowed")on=false};r.onend=()=>setTimeout(loop,400)}}
+api("/api/state").then(d=>{S=d.settings;names();forms();speechSynthesis.onvoiceschanged=forms;AI.forEach(a=>d.history[a].forEach(m=>add($("#"+a+" .log"),m.text,m.role=="user")))});
+</script></html>
